@@ -41,14 +41,21 @@ export async function resolveUnifiedPushToken(serverId: string): Promise<string 
   }
   const cached = await readCachedUnifiedPushEndpoint(serverId);
   if (cached) {
+    console.log("[PushNotifications] UnifiedPush cached endpoint", cached);
     return `${UNIFIED_PUSH_TOKEN_PREFIX}${cached}`;
   }
   try {
-    await NativePaseoUnifiedPush.requestNotificationPermission();
-  } catch {
+    const granted = await NativePaseoUnifiedPush.requestNotificationPermission();
+    console.log("[PushNotifications] notification permission granted:", granted);
+  } catch (error) {
     // permission is best-effort; posting is skipped natively without it
+    console.warn("[PushNotifications] notification permission request failed", error);
   }
-  const endpoint = await NativePaseoUnifiedPush.register().catch(() => null);
+  const endpoint = await NativePaseoUnifiedPush.register().catch((error) => {
+    console.warn("[PushNotifications] UnifiedPush register failed", error);
+    return null;
+  });
+  console.log("[PushNotifications] UnifiedPush register endpoint:", endpoint ?? null);
   if (!endpoint) {
     return null;
   }

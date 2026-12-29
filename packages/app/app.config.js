@@ -47,6 +47,9 @@ function resolveBuildProfile(isFdroidBuild) {
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "CAMERA",
         "android.permission.CAMERA",
+        // expo-notifications is not in this profile, so declare it directly;
+        // UnifiedPush notifications are posted natively and need it on API 33+.
+        "android.permission.POST_NOTIFICATIONS",
       ],
       cameraPlugins: [
         [

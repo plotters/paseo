@@ -2,7 +2,7 @@
   <application>
     <receiver
       android:name=".UnifiedPushReceiver"
-      android:exported="false">
+      android:exported="true">
       <intent-filter>
         <action android:name="org.unifiedpush.distributor.REGISTERED" />
         <action android:name="org.unifiedpush.distributor.RECEIVE" />

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,9 +23,11 @@ import org.json.JSONObject
 class UnifiedPushReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        Log.d(TAG, "onReceive: ${intent.action}")
         when (intent.action) {
             UnifiedPushState.ACTION_REGISTERED -> {
                 val endpoint = intent.getStringExtra(UnifiedPushState.EXTRA_ENDPOINT)
+                Log.d(TAG, "REGISTERED endpoint=$endpoint")
                 if (!endpoint.isNullOrEmpty()) {
                     context.getSharedPreferences(UnifiedPushState.PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
@@ -38,8 +41,13 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                 }
             }
             UnifiedPushState.ACTION_RECEIVE -> {
-                val raw = intent.getByteArrayExtra(UnifiedPushState.EXTRA_MESSAGE) ?: return
+                val raw = intent.getByteArrayExtra(UnifiedPushState.EXTRA_MESSAGE)
+                if (raw == null) {
+                    Log.d(TAG, "RECEIVE without message extra")
+                    return
+                }
                 val text = raw.toString(Charsets.UTF_8)
+                Log.d(TAG, "RECEIVE message=${text.take(200)}")
                 var title = "Paseo"
                 var body = text
                 try {
@@ -56,6 +64,7 @@ class UnifiedPushReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val TAG = "PaseoUnifiedPush"
         const val CHANNEL_ID = "paseo"
 
         fun postNotification(context: Context, title: String, body: String) {
@@ -63,6 +72,7 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED
             ) {
+                Log.d(TAG, "postNotification skipped: POST_NOTIFICATIONS not granted")
                 return
             }
             val nm = NotificationManagerCompat.from(context)

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
@@ -27,15 +28,32 @@ class PaseoUnifiedPushModule : Module() {
         AsyncFunction("register") {
             val context = appContext.reactContext
                 ?: throw IllegalStateException("React context is not available")
-            readEndpoint(context)?.let { return@AsyncFunction it }
+            readEndpoint(context)?.let {
+                Log.d(TAG, "register: cached endpoint $it")
+                return@AsyncFunction it
+            }
 
             val waiter = CompletableDeferred<String?>()
             UnifiedPushState.registerWaiter = waiter
-            val intent = Intent(UnifiedPushState.ACTION_REGISTER)
+            val base = Intent(UnifiedPushState.ACTION_REGISTER)
                 .putExtra(UnifiedPushState.EXTRA_APPLICATION, context.packageName)
-            context.sendBroadcast(intent)
+            // Implicit broadcasts never reach manifest receivers on Android 8+ when the
+            // distributor is in the background, so target each distributor explicitly.
+            val distributors = context.packageManager
+                .queryBroadcastReceivers(base, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+                .distinct()
+            Log.d(TAG, "register: distributors=$distributors")
+            if (distributors.isEmpty()) {
+                context.sendBroadcast(base)
+            } else {
+                for (pkg in distributors) {
+                    context.sendBroadcast(Intent(base).setPackage(pkg))
+                }
+            }
             val endpoint = runBlocking { withTimeoutOrNull(REGISTER_TIMEOUT_MS) { waiter.await() } }
             UnifiedPushState.registerWaiter = null
+            Log.d(TAG, "register: endpoint=$endpoint")
             if (!endpoint.isNullOrEmpty()) {
                 context.getSharedPreferences(UnifiedPushState.PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
@@ -66,7 +84,9 @@ class PaseoUnifiedPushModule : Module() {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 REQUEST_CODE_NOTIFICATIONS
             )
-            runBlocking { withTimeoutOrNull(30_000) { result.await() } } ?: false
+            val granted = runBlocking { withTimeoutOrNull(30_000) { result.await() } } ?: false
+            Log.d(TAG, "requestNotificationPermission: granted=$granted")
+            granted
         }
 
         Function("postNotification") { title: String, body: String ->
@@ -100,6 +120,7 @@ class PaseoUnifiedPushModule : Module() {
             .getString(UnifiedPushState.KEY_ENDPOINT, null)
 
     companion object {
+        private const val TAG = "PaseoUnifiedPush"
         private const val REGISTER_TIMEOUT_MS = 10_000L
         private const val REQUEST_CODE_NOTIFICATIONS = 4101
 
