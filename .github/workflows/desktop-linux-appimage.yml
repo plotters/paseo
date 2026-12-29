@@ -1,0 +1,63 @@
+name: desktop-linux-appimage
+
+# Builds the Linux x64 AppImage of the desktop app from this branch
+# (fdroid-unifiedpush), which embeds the UnifiedPush-patched daemon
+# (packages/server push-service routes `unifiedpush:<url>` tokens directly to
+# the ntfy/UnifiedPush endpoint instead of Expo/FCM). Manual or weekly.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "If set, create a GitHub release on this tag and attach the AppImage"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 7 * * 1" # Mondays 07:00 UTC
+
+concurrency:
+  group: desktop-linux-appimage-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # only used when release_tag is set; artifact upload works with read
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fdroid-unifiedpush # build the UnifiedPush-patched code, not main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/npm-retry.mjs ci
+
+      - name: Install packaging dependencies
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth rpm
+
+      - name: Build Linux AppImage (patched daemon embedded)
+        run: npm run build:desktop -- --publish never --linux --x64 --target AppImage
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paseo-linux-x64-AppImage
+          path: packages/desktop/release/*.AppImage
+          retention-days: 14
+
+      - name: Create release and attach AppImage
+        if: ${{ inputs.release_tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          files: packages/desktop/release/*.AppImage
