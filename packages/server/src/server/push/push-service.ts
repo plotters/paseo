@@ -26,6 +26,17 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const MAX_BATCH_SIZE = 100;
 
 /**
+ * Prefix marking a UnifiedPush endpoint token (`unifiedpush:<url>`), registered by
+ * clients on devices without Google Play Services. The daemon POSTs the notification
+ * directly to the endpoint (ntfy/UnifiedPush format) instead of going through Expo/FCM.
+ */
+export const UNIFIED_PUSH_TOKEN_PREFIX = "unifiedpush:";
+
+export function isUnifiedPushToken(token: string): boolean {
+  return token.startsWith(UNIFIED_PUSH_TOKEN_PREFIX);
+}
+
+/**
  * Service for sending Expo push notifications.
  * Handles batching and invalid token removal.
  */
@@ -49,6 +60,49 @@ export class PushService {
       return;
     }
 
+    const unifiedPushTokens = tokens.filter(isUnifiedPushToken);
+    const expoTokens = tokens.filter((token) => !isUnifiedPushToken(token));
+
+    await Promise.all([
+      expoTokens.length > 0 ? this.sendExpoPush(expoTokens, payload) : Promise.resolve(),
+      ...unifiedPushTokens.map((token) =>
+        this.sendUnifiedPush(token.slice(UNIFIED_PUSH_TOKEN_PREFIX.length), payload, token),
+      ),
+    ]);
+  }
+
+  private async sendUnifiedPush(
+    endpoint: string,
+    payload: PushPayload,
+    originalToken: string,
+  ): Promise<void> {
+    try {
+      const response = await this.sendRequest(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          // ntfy/UnifiedPush display header; body carries the full JSON payload
+          Title: payload.title,
+        },
+        body: JSON.stringify({ title: payload.title, body: payload.body, data: payload.data }),
+      });
+
+      if (!response.ok) {
+        this.logger.error(
+          { status: response.status, endpoint },
+          "UnifiedPush endpoint error",
+        );
+        if (response.status === 404 || response.status === 410) {
+          this.revokeToken(originalToken);
+        }
+      }
+    } catch (error) {
+      this.logger.error({ err: error, endpoint }, "Failed to send UnifiedPush notification");
+    }
+  }
+
+  private async sendExpoPush(tokens: string[], payload: PushPayload): Promise<void> {
     // Expo defaults to "normal" priority on Android, which FCM holds back while
     // the device dozes, so notifications arrive minutes late. iOS already
     // defaults to "high".

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver
+      android:name=".UnifiedPushReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="org.unifiedpush.distributor.REGISTERED" />
+        <action android:name="org.unifiedpush.distributor.RECEIVE" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

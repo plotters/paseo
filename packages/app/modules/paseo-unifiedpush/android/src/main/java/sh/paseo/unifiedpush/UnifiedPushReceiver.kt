@@ -1,0 +1,90 @@
+package sh.paseo.unifiedpush
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+
+/**
+ * Receives UnifiedPush broadcasts from the on-device distributor (e.g. ntfy).
+ * REGISTERED carries the endpoint; RECEIVE carries the push message, which is
+ * posted as a local notification immediately (works even if the JS thread is down).
+ */
+class UnifiedPushReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            UnifiedPushState.ACTION_REGISTERED -> {
+                val endpoint = intent.getStringExtra(UnifiedPushState.EXTRA_ENDPOINT)
+                if (!endpoint.isNullOrEmpty()) {
+                    context.getSharedPreferences(UnifiedPushState.PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(UnifiedPushState.KEY_ENDPOINT, endpoint)
+                        .apply()
+                    UnifiedPushState.registerWaiter?.complete(endpoint)
+                    UnifiedPushState.registerWaiter = null
+                } else {
+                    UnifiedPushState.registerWaiter?.complete(null)
+                    UnifiedPushState.registerWaiter = null
+                }
+            }
+            UnifiedPushState.ACTION_RECEIVE -> {
+                val raw = intent.getByteArrayExtra(UnifiedPushState.EXTRA_MESSAGE) ?: return
+                val text = raw.toString(Charsets.UTF_8)
+                var title = "Paseo"
+                var body = text
+                try {
+                    val json = JSONObject(text)
+                    title = json.optString("title").ifEmpty { title }
+                    body = json.optString("body").ifEmpty { text }
+                } catch (_: Exception) {
+                    // plain-text message: use as body
+                }
+                UnifiedPushState.messageListener?.invoke(title, body)
+                postNotification(context, title, body)
+            }
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "paseo"
+
+        fun postNotification(context: Context, title: String, body: String) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = NotificationManagerCompat.from(context)
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "Paseo", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            val pi = PendingIntent.getActivity(
+                context, 0, launch,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(context.applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            nm.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+        }
+    }
+}

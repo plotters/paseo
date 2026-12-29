@@ -15,6 +15,11 @@ import {
 import type { RevokePushNotificationsInput, StartPushNotificationsInput } from "./types";
 
 async function defaultResolveToken(serverId: string): Promise<string | null> {
+  const { isFdroidBuild } = await import("@/constants/build-profile");
+  if (isFdroidBuild) {
+    const { resolveUnifiedPushToken } = await import("./unifiedpush-token");
+    return resolveUnifiedPushToken(serverId);
+  }
   const { resolveExpoPushToken } = await import("./expo-token");
   return resolveExpoPushToken(serverId);
 }
@@ -132,6 +137,26 @@ export function startSubscription(input: StartPushNotificationsInput): () => voi
 }
 
 export async function revokeSubscription(input: RevokePushNotificationsInput): Promise<void> {
+  const { isFdroidBuild } = await import("@/constants/build-profile");
+  if (isFdroidBuild) {
+    const { readCachedUnifiedPushEndpoint, removeCachedUnifiedPushEndpoint, UNIFIED_PUSH_TOKEN_PREFIX } =
+      await import("./unifiedpush-token");
+    const endpoint = await readCachedUnifiedPushEndpoint(input.serverId);
+    const token = endpoint ? `${UNIFIED_PUSH_TOKEN_PREFIX}${endpoint}` : null;
+    if (
+      token &&
+      input.client?.isConnected &&
+      input.client.getLastServerInfoMessage()?.features?.pushTokenRevocation === true
+    ) {
+      try {
+        await input.client.unregisterPushToken(token);
+      } catch (error) {
+        console.warn("[PushNotifications] Failed to revoke push token", error);
+      }
+    }
+    await removeCachedUnifiedPushEndpoint(input.serverId);
+    return;
+  }
   const { readCachedExpoPushToken, removeCachedExpoPushToken } = await import("./expo-token");
   const token = await readCachedExpoPushToken(input.serverId);
   if (
