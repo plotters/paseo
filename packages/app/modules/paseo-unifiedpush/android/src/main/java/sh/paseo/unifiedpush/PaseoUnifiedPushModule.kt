@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -33,7 +34,7 @@ class PaseoUnifiedPushModule : Module() {
             val intent = Intent(UnifiedPushState.ACTION_REGISTER)
                 .putExtra(UnifiedPushState.EXTRA_APPLICATION, context.packageName)
             context.sendBroadcast(intent)
-            val endpoint = withTimeoutOrNull(REGISTER_TIMEOUT_MS) { waiter.await() }
+            val endpoint = runBlocking { withTimeoutOrNull(REGISTER_TIMEOUT_MS) { waiter.await() } }
             UnifiedPushState.registerWaiter = null
             if (!endpoint.isNullOrEmpty()) {
                 context.getSharedPreferences(UnifiedPushState.PREFS_NAME, Context.MODE_PRIVATE)
@@ -65,7 +66,7 @@ class PaseoUnifiedPushModule : Module() {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 REQUEST_CODE_NOTIFICATIONS
             )
-            withTimeoutOrNull(30_000) { result.await() } ?: false
+            runBlocking { withTimeoutOrNull(30_000) { result.await() } } ?: false
         }
 
         Function("postNotification") { title: String, body: String ->
@@ -76,7 +77,7 @@ class PaseoUnifiedPushModule : Module() {
 
         OnCreate {
             UnifiedPushState.messageListener = { title, body ->
-                sendEvent("onUnifiedPushMessage", bundleOf("title" to title, "body" to body))
+                sendEvent("onUnifiedPushMessage", android.os.Bundle().apply { putString("title", title); putString("body", body) })
             }
         }
 
