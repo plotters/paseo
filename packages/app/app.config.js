@@ -45,8 +45,18 @@ function resolveBuildProfile(isFdroidBuild) {
         "RECORD_AUDIO",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "CAMERA",
+        "android.permission.CAMERA",
       ],
-      cameraPlugins: [],
+      cameraPlugins: [
+        [
+          "expo-camera",
+          {
+            cameraPermission:
+              "Allow $(PRODUCT_NAME) to access your camera to take photos for your agents and to scan pairing QR codes.",
+          },
+        ],
+      ],
       fdroidPlugins: [withFdroidAutolinking],
       notificationPlugins: [],
     };
