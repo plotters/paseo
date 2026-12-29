@@ -46,7 +46,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth rpm
 
       - name: Build Linux AppImage (patched daemon embedded)
-        run: npm run build:desktop -- --publish never --linux --x64 --target AppImage
+        run: npm run build:desktop -- --publish never --linux AppImage --x64
 
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
