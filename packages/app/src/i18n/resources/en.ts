@@ -2833,6 +2833,8 @@ export const en = {
       cameraPermissionTitle: "Camera permission",
       cameraPermissionBody: "Allow camera access to scan the QR code from your host.",
       grantPermission: "Grant permission",
+      torch: "Torch",
+      fromPhotos: "From photos",
       unableToPair: "Unable to connect to host",
       errorTitle: "Error",
     },

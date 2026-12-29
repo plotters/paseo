@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import type { BarcodeScanningResult, BarcodeSettings } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import { isWeb } from "@/constants/platform";
 import { Button } from "@/components/ui/button";
 
@@ -25,6 +26,22 @@ const styles = StyleSheet.create((theme) => ({
   },
   camera: {
     flex: 1,
+  },
+  toolbar: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: theme.spacing[3],
+    marginTop: theme.spacing[4],
+  },
+  toolButton: {
+    paddingHorizontal: theme.spacing[5],
+    paddingVertical: theme.spacing[3],
+    borderRadius: theme.borderRadius.lg,
+    backgroundColor: theme.colors.surface2,
+  },
+  toolButtonText: {
+    color: theme.colors.foreground,
+    fontWeight: theme.fontWeight.semibold,
   },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -122,6 +139,28 @@ export function PairScanContent({
     void requestPermission();
   }, [requestPermission]);
 
+  const [zoom, setZoom] = useState(0);
+  const [torch, setTorch] = useState(false);
+
+  const handleZoomIn = useCallback(() => setZoom((z) => Math.min(1, z + 0.1)), []);
+  const handleZoomOut = useCallback(() => setZoom((z) => Math.max(0, z - 0.1)), []);
+  const handleToggleTorch = useCallback(() => setTorch((v) => !v), []);
+
+  const handlePickImage = useCallback(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 1,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    try {
+      const scanned = await CameraView.scanFromURLAsync(result.assets[0].uri, ["qr"]);
+      const first = scanned[0];
+      if (first?.data) onScan(first.data);
+    } catch {
+      // ignore decode failures
+    }
+  }, [onScan]);
+
   const bodyStyle = useMemo(
     () => [styles.body, { paddingBottom: insets.bottom + 24 }],
     [insets.bottom],
@@ -161,6 +200,8 @@ export function PairScanContent({
             <CameraView
               style={styles.camera}
               facing="back"
+              zoom={zoom}
+              enableTorch={torch}
               barcodeScannerSettings={BARCODE_SCANNER_SETTINGS}
               onBarcodeScanned={handleScan}
             />
@@ -174,6 +215,22 @@ export function PairScanContent({
             </View>
           </View>
         )}
+        {granted ? (
+          <View style={styles.toolbar}>
+            <Button style={styles.toolButton} onPress={handleZoomOut}>
+              <Text style={styles.toolButtonText}>-</Text>
+            </Button>
+            <Button style={styles.toolButton} onPress={handleZoomIn}>
+              <Text style={styles.toolButtonText}>+</Text>
+            </Button>
+            <Button style={styles.toolButton} onPress={handleToggleTorch}>
+              <Text style={styles.toolButtonText}>{t("pairing.scan.torch")}</Text>
+            </Button>
+            <Button style={styles.toolButton} onPress={handlePickImage}>
+              <Text style={styles.toolButtonText}>{t("pairing.scan.fromPhotos")}</Text>
+            </Button>
+          </View>
+        ) : null}
       </View>
     </View>
   );
