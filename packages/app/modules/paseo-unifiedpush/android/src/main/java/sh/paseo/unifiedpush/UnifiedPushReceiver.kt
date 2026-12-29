@@ -17,37 +17,48 @@ import org.json.JSONObject
 
 /**
  * Receives UnifiedPush broadcasts from the on-device distributor (e.g. ntfy).
- * REGISTERED carries the endpoint; RECEIVE carries the push message, which is
- * posted as a local notification immediately (works even if the JS thread is down).
+ * NEW_ENDPOINT carries the endpoint for a pending registration; MESSAGE carries the
+ * push payload, which is posted as a local notification immediately (works even if
+ * the JS thread is down).
  */
 class UnifiedPushReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         Log.d(TAG, "onReceive: ${intent.action}")
         when (intent.action) {
-            UnifiedPushState.ACTION_REGISTERED -> {
+            UnifiedPushState.ACTION_NEW_ENDPOINT -> {
                 val endpoint = intent.getStringExtra(UnifiedPushState.EXTRA_ENDPOINT)
-                Log.d(TAG, "REGISTERED endpoint=$endpoint")
+                val token = intent.getStringExtra(UnifiedPushState.EXTRA_TOKEN)
+                Log.d(TAG, "NEW_ENDPOINT endpoint=$endpoint token=$token")
                 if (!endpoint.isNullOrEmpty()) {
                     context.getSharedPreferences(UnifiedPushState.PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putString(UnifiedPushState.KEY_ENDPOINT, endpoint)
                         .apply()
-                    UnifiedPushState.registerWaiter?.complete(endpoint)
-                    UnifiedPushState.registerWaiter = null
-                } else {
-                    UnifiedPushState.registerWaiter?.complete(null)
+                }
+                val waiter = UnifiedPushState.registerWaiter
+                if (waiter != null && (token == null || token == waiter.token)) {
+                    waiter.deferred.complete(endpoint)
                     UnifiedPushState.registerWaiter = null
                 }
             }
-            UnifiedPushState.ACTION_RECEIVE -> {
-                val raw = intent.getByteArrayExtra(UnifiedPushState.EXTRA_MESSAGE)
+            UnifiedPushState.ACTION_REGISTRATION_FAILED -> {
+                val reason = intent.getStringExtra(UnifiedPushState.EXTRA_FAILED_REASON)
+                Log.d(TAG, "REGISTRATION_FAILED reason=$reason")
+                val waiter = UnifiedPushState.registerWaiter
+                if (waiter != null) {
+                    waiter.deferred.complete(null)
+                    UnifiedPushState.registerWaiter = null
+                }
+            }
+            UnifiedPushState.ACTION_MESSAGE -> {
+                val raw = intent.getByteArrayExtra(UnifiedPushState.EXTRA_BYTES_MESSAGE)
                 if (raw == null) {
-                    Log.d(TAG, "RECEIVE without message extra")
+                    Log.d(TAG, "MESSAGE without bytesMessage extra")
                     return
                 }
                 val text = raw.toString(Charsets.UTF_8)
-                Log.d(TAG, "RECEIVE message=${text.take(200)}")
+                Log.d(TAG, "MESSAGE payload=${text.take(200)}")
                 var title = "Paseo"
                 var body = text
                 try {

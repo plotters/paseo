@@ -33,10 +33,11 @@ class PaseoUnifiedPushModule : Module() {
                 return@AsyncFunction it
             }
 
-            val waiter = CompletableDeferred<String?>()
+            val waiter = UnifiedPushState.RegisterWaiter(java.util.UUID.randomUUID().toString())
             UnifiedPushState.registerWaiter = waiter
             val base = Intent(UnifiedPushState.ACTION_REGISTER)
                 .putExtra(UnifiedPushState.EXTRA_APPLICATION, context.packageName)
+                .putExtra(UnifiedPushState.EXTRA_TOKEN, waiter.token)
             // Implicit broadcasts never reach manifest receivers on Android 8+ when the
             // distributor is in the background, so target each distributor explicitly.
             val distributors = context.packageManager
@@ -51,7 +52,7 @@ class PaseoUnifiedPushModule : Module() {
                     context.sendBroadcast(Intent(base).setPackage(pkg))
                 }
             }
-            val endpoint = runBlocking { withTimeoutOrNull(REGISTER_TIMEOUT_MS) { waiter.await() } }
+            val endpoint = runBlocking { withTimeoutOrNull(REGISTER_TIMEOUT_MS) { waiter.deferred.await() } }
             UnifiedPushState.registerWaiter = null
             Log.d(TAG, "register: endpoint=$endpoint")
             if (!endpoint.isNullOrEmpty()) {
